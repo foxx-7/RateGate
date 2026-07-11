@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RateGate - The Minimal Rate-Limiting Proxy</title>
+    <link rel="stylesheet" href="/index.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-effect"></div>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <h1>RateGate</h1>
+                <div class="badge">BETA</div>
+            </div>
+            <p>Put a token bucket rate limiter in front of any API in seconds.</p>
+        </header>
+
+        <main>
+            <div class="card create-card">
+                <h2>Create a Proxy</h2>
+                <form id="proxy-form">
+                    <div class="input-group">
+                        <label for="target_url">Target API URL</label>
+                        <input type="url" id="target_url" placeholder="https://api.example.com" required>
+                    </div>
+                    <div class="input-group">
+                        <label for="rate_limit">Rate Limit</label>
+                        <input type="text" id="rate_limit" placeholder="10/min" required>
+                        <small>Formats: 10/sec, 60/min, 1000/hour</small>
+                    </div>
+                    <button type="submit" class="btn-primary" id="submit-btn">
+                        Generate Proxy <span class="arrow">→</span>
+                    </button>
+                </form>
+            </div>
+
+            <div id="result-card" class="card result-card hidden">
+                <h2>Success! Your Proxy is Ready.</h2>
+                <div class="result-group">
+                    <label>Proxy URL</label>
+                    <div class="copy-box">
+                        <code id="res_proxy_url"></code>
+                        <button onclick="copyToClipboard('res_proxy_url')" class="btn-icon">Copy</button>
+                    </div>
+                    <small>Forward requests here. Paths are appended automatically (e.g. /p/id/users).</small>
+                </div>
+                
+                <div class="result-group">
+                    <label>Management API Key</label>
+                    <div class="copy-box">
+                        <code id="res_api_key"></code>
+                        <button onclick="copyToClipboard('res_api_key')" class="btn-icon">Copy</button>
+                    </div>
+                    <small>Save this! You need it to view stats or delete the proxy.</small>
+                </div>
+
+                <div class="stats-section">
+                    <button onclick="fetchStats()" class="btn-secondary">View Stats</button>
+                    <div id="stats-display" class="hidden">
+                        <div class="stat-box allowed">
+                            <span class="label">Allowed</span>
+                            <span class="value" id="stat-allowed">0</span>
+                        </div>
+                        <div class="stat-box blocked">
+                            <span class="label">Blocked</span>
+                            <span class="value" id="stat-blocked">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let currentProxyId = null;
+        let currentApiKey = null;
+
+        document.getElementById('proxy-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const targetUrl = document.getElementById('target_url').value;
+            const rateLimit = document.getElementById('rate_limit').value;
+            const btn = document.getElementById('submit-btn');
+            
+            btn.innerHTML = 'Creating...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/proxies', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ target_url: targetUrl, rate_limit: rateLimit })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    currentProxyId = data.proxy_id;
+                    currentApiKey = data.api_key;
+
+                    document.getElementById('res_proxy_url').innerText = data.proxy_url;
+                    document.getElementById('res_api_key').innerText = data.api_key;
+                    
+                    document.getElementById('result-card').classList.remove('hidden');
+                    document.getElementById('result-card').scrollIntoView({ behavior: 'smooth' });
+                } else {
+                    alert('Error creating proxy: ' + (await response.text()));
+                }
+            } catch (err) {
+                alert('Network error.');
+            } finally {
+                btn.innerHTML = 'Generate Proxy <span class="arrow">→</span>';
+                btn.disabled = false;
+            }
+        });
+
+        async function fetchStats() {
+            if (!currentProxyId || !currentApiKey) return;
+            
+            try {
+                const response = await fetch(`/proxies/${currentProxyId}/stats`, {
+                    headers: { 'X-API-Key': currentApiKey }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('stat-allowed').innerText = data.allowed;
+                    document.getElementById('stat-blocked').innerText = data.blocked;
+                    document.getElementById('stats-display').classList.remove('hidden');
+                } else {
+                    alert('Error fetching stats');
+                }
+            } catch(e) {
+                alert('Error fetching stats');
+            }
+        }
+
+        function copyToClipboard(elementId) {
+            const text = document.getElementById(elementId).innerText;
+            navigator.clipboard.writeText(text);
+        }
+    </script>
+</body>
+</html>
